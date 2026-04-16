@@ -1,0 +1,59 @@
+name: CI/CD → Staging
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    
+    env:
+      APP_ENV: staging
+      DATABASE_URL: sqlite:///./test.db  # CI 裡用 SQLite
+      SECRET_KEY: ci-test-secret
+      DEBUG: "true"
+    
+    steps:
+      - name: Checkout 程式碼
+        uses: actions/checkout@v4
+
+      - name: 設定 Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安裝依賴
+        run: |
+          pip install -r requirements.txt
+          pip install pytest pytest-cov
+
+      - name: Lint 檢查（程式碼風格）
+        run: |
+          pip install flake8
+          flake8 app/ tests/ --max-line-length=100
+
+      - name: 執行測試 + 覆蓋率報告
+        run: |
+          pytest tests/ -v --cov=app --cov-report=term-missing
+
+  deploy-staging:
+    needs: test          # 測試通過才部署
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/develop'  # 只有 push（非 PR）才部署
+    
+    steps:
+      - name: Checkout 程式碼
+        uses: actions/checkout@v4
+
+      - name: 部署到 Staging
+        env:
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          STAGING_HOST: ${{ secrets.STAGING_HOST }}
+        run: |
+          echo "部署到 staging server..."
+          # 實際範例（SSH 部署）：
+          # ssh -i $STAGING_SSH_KEY user@$STAGING_HOST "cd /app && git pull && restart"
+          echo "✅ Staging 部署完成"
